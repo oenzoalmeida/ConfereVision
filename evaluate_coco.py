@@ -46,7 +46,7 @@ SEED = 20261102
 
 # Índice contínuo do modelo (coco80) -> nome oficial COCO em inglês.
 # As chaves são as mesmas de detector.PRODUCTS; o id numérico no JSON de
-# anotações do COCO NÃO é esse índice — ele é resolvido pelo nome.
+# anotações do COCO NÃO é esse índice; ele é resolvido pelo nome.
 COCO80_NAMES = {
     24: 'backpack',
     25: 'umbrella',
