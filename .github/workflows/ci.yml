@@ -47,3 +47,54 @@ jobs:
           python -m unittest test_yolox -v
       - name: Synthetic robustness set
         run: python -m unittest test_sinteticos -v
+
+  roles-minimo-privilegio:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci-admin
+          POSTGRES_DB: cvdb
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    env:
+      DEBUG: '1'
+      SECRET_KEY: ci-placeholder-nao-usar-em-producao
+      ADMIN_URL: postgresql://postgres:ci-admin@localhost:5432/cvdb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Papeis app/migrator
+        run: bash ci/roles.sh cvdb cv_app cv_migrator postgres
+      - name: Migrations reais como migrator
+        env:
+          DATABASE_URL: postgresql://cv_migrator:ci-migrator@localhost:5432/cvdb
+        run: python manage.py migrate --noinput
+      - name: Runtime como app (CRUD permitido, DDL negado)
+        env:
+          DATABASE_URL: postgresql://cv_app:ci-app@localhost:5432/cvdb
+        run: |
+          python manage.py migrate --check
+          python manage.py shell -c "
+          from django.contrib.auth import get_user_model
+          from django.db import connection, ProgrammingError, transaction
+          U = get_user_model()
+          u = U.objects.create_user('ci_app_user', password='x' * 16)
+          assert U.objects.filter(pk=u.pk).exists()
+          u.delete()
+          try:
+              with transaction.atomic(), connection.cursor() as c:
+                  c.execute('CREATE TABLE ci_ddl_negado (id int)')
+              raise SystemExit('DDL deveria ser negado ao papel app')
+          except ProgrammingError:
+              print('DDL negado ao papel app: OK')
+          "
