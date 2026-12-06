@@ -1,10 +1,10 @@
 # Avaliação em fotos variadas (COCO val2017)
 
 `evaluate_coco.py` mede o detector YOLOX-s em fotos públicas reais e variadas
-das 26 categorias do catálogo — um degrau de representatividade acima das
+das 26 categorias do catálogo, um degrau de representatividade acima das
 variações sintéticas de uma única foto (`evaluate_photos.py`).
 
-## O que isto é — e o que não é
+## O que isto é, e o que não é
 
 - **É**: uma medida honesta do detector em cenários gerais variados, com
   centenas de fotos e milhares de objetos anotados.
@@ -21,19 +21,19 @@ variações sintéticas de uma única foto (`evaluate_photos.py`).
 - Amostra: até 15 imagens por categoria do catálogo, no máximo 300 imagens,
   semente fixa 20261102 (seleção reproduzível).
 - Detecção: `detector.detect_real` no limiar de produção (confiança 0,45).
-- Correspondência: mesma regra de `evaluate_photos.py` — greedy por
+- Correspondência: mesma regra de `evaluate_photos.py`: greedy por
   confiança, mesma classe, IoU ≥ 0,5; anotações `iscrowd` ignoradas.
 - Os índices contínuos do modelo (coco80) são resolvidos para os ids do
-  JSON de anotações pelo nome oficial da categoria — os dois espaços de ids
+  JSON de anotações pelo nome oficial da categoria. Os dois espaços de ids
   são diferentes.
 
 ## Resultado (300 imagens, 935 objetos anotados nas categorias do catálogo)
 
-- Total: TP=271, FP=111, FN=664 — **precisão 0,709**, **revocação 0,290**.
+- Total: TP=271, FP=111, FN=664, com **precisão 0,709** e **revocação 0,290**.
 - Leitura: quando o sistema aponta um objeto, ele acerta na maioria das
   vezes (precisão ~71%); porém deixa passar muitos objetos presentes
   (revocação ~29%). Objetos pequenos ou parcialmente oclusos em cena geral
-  são os mais perdidos — em bancada controlada com kit organizado, a
+  são os mais perdidos; em bancada controlada com kit organizado, a
   revocação tende a ser melhor, o que só fotos reais de kits confirmam.
 - Detalhe por classe: `docs/avaliacao-coco-resultado.json`.
 
