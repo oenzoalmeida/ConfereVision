@@ -1,4 +1,6 @@
 from django.contrib import admin
+from django.contrib.auth import get_user_model
+from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
 from .models import Inspection, Kit, Profile
 
@@ -38,3 +40,26 @@ class InspectionAdmin(admin.ModelAdmin):
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
     list_display = ['user', 'must_change_password']
+
+
+class ProfileInline(admin.StackedInline):
+    model = Profile
+    can_delete = False
+    extra = 1
+    max_num = 1
+    fields = ['must_change_password']
+
+
+User = get_user_model()
+admin.site.unregister(User)
+
+
+@admin.register(User)
+class UserAdmin(BaseUserAdmin):
+    inlines = [ProfileInline]
+    list_display = BaseUserAdmin.list_display + ('must_change_password',)
+
+    @admin.display(boolean=True, description='Troca de senha obrigatória')
+    def must_change_password(self, obj):
+        profile = Profile.objects.filter(user=obj).first()
+        return bool(profile and profile.must_change_password)
