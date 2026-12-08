@@ -40,7 +40,16 @@ class AccessTests(TestCase):
     def test_customer_denied_admin(self):
         self.client.force_login(self.a)
         self.assertEqual(self.client.get('/administracao/').status_code, 403)
-        self.assertEqual(self.client.get('/admin/').status_code, 302)
+        self.assertRedirects(
+            self.client.get('/admin/'), '/entrar/?next=/admin/', fetch_redirect_response=False
+        )
+
+    def test_anonymous_admin_redirects_to_signin(self):
+        for url in ['/admin/', '/admin/login/', '/admin/auth/user/']:
+            response = self.client.get(url)
+            self.assertRedirects(
+                response, f'/entrar/?next={url}', fetch_redirect_response=False
+            )
 
     def test_cross_user_access(self):
         self.client.force_login(self.b)
@@ -192,8 +201,12 @@ class AccessTests(TestCase):
         self.assertContains(response, 'A conferência é automática e pode cometer erros.')
 
     def test_admin_login_throttle(self):
-        for i in range(11):
+        for i in range(10):
             response = self.client.post('/admin/login/', {'username': 'admin', 'password': 'wrong'})
+            self.assertRedirects(
+                response, '/entrar/?next=/admin/login/', fetch_redirect_response=False
+            )
+        response = self.client.post('/admin/login/', {'username': 'admin', 'password': 'wrong'})
         self.assertEqual(response.status_code, 429)
 
 
