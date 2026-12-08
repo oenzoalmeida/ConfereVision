@@ -196,6 +196,96 @@ class AccessTests(TestCase):
             response = self.client.post('/admin/login/', {'username': 'admin', 'password': 'wrong'})
         self.assertEqual(response.status_code, 429)
 
+
+@override_settings(
+    STORAGES={
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    }
+)
+class RateLimitIpTests(TestCase):
+    """Auditoria v4 item 10: chave do limitador inclui o IP do cliente."""
+
+    def setUp(self):
+        self.user = User.objects.create_user(
+            'vitima', 'vitima@example.com', 'Example-safe-password-123'
+        )
+        self.a = self.user
+
+    def _login_attempt(self, username, ip):
+        return self.client.post(
+            '/entrar/',
+            {'username': username, 'password': 'senha-errada-qualquer'},
+            HTTP_X_FORWARDED_FOR=ip,
+        )
+
+    def test_lockout_is_scoped_to_attacker_ip(self):
+        # 10 tentativas erradas do IP atacante bloqueiam o PRÓPRIO IP,
+        # mas a vítima segue conseguindo entrar de outro IP.
+        for _ in range(10):
+            self._login_attempt('vitima', '203.0.113.9')
+        blocked = self._login_attempt('vitima', '203.0.113.9')
+        self.assertContains(blocked, 'Muitas tentativas', status_code=200)
+
+        victim = self.client.post(
+            '/entrar/',
+            {'username': 'vitima', 'password': 'Example-safe-password-123'},
+            HTTP_X_FORWARDED_FOR='198.51.100.7',
+        )
+        self.assertEqual(victim.status_code, 302)
+
+    def test_password_spraying_hits_ip_ceiling(self):
+        # Uma senha testada contra 51 usuários diferentes pelo mesmo IP
+        # esgota o teto agregado por IP (50 por 15 minutos).
+        for i in range(50):
+            self._login_attempt(f'usuario{i}', '203.0.113.10')
+        blocked = self._login_attempt('usuario-final', '203.0.113.10')
+        self.assertContains(blocked, 'Muitas tentativas', status_code=200)
+
+        # Outro IP não é afetado pelo teto do primeiro.
+        other = self._login_attempt('usuario-final', '198.51.100.8')
+        self.assertNotContains(other, 'Muitas tentativas', status_code=200)
+
+    def test_signup_limited_per_ip_before_global(self):
+        data = {
+            'username': 'novo11',
+            'email': 'novo11@example.com',
+            'password1': 'Example-safe-password-999',
+            'password2': 'Example-safe-password-999',
+        }
+        for i in range(10):
+            payload = dict(data)
+            payload['username'] = f'novo{i}'
+            payload['email'] = f'novo{i}@example.com'
+            self.client.post('/cadastro/', payload, HTTP_X_FORWARDED_FOR='203.0.113.11')
+            self.client.logout()  # cadastro com sucesso autentica a sessão
+        blocked = self.client.post('/cadastro/', data, HTTP_X_FORWARDED_FOR='203.0.113.11')
+        self.assertContains(blocked, 'Cadastro temporariamente limitado', status_code=200)
+
+        # Outro IP ainda consegue cadastrar (sucesso renderiza a página do código).
+        ok = self.client.post('/cadastro/', data, HTTP_X_FORWARDED_FOR='198.51.100.9')
+        self.assertContains(ok, 'Guarde seu código', status_code=200)
+
+    def test_recovery_lockout_scoped_to_ip(self):
+        for _ in range(5):
+            self.client.post(
+                '/recuperar/',
+                {'username': 'vitima', 'code': 'errado'},
+                HTTP_X_FORWARDED_FOR='203.0.113.12',
+            )
+        blocked = self.client.post(
+            '/recuperar/',
+            {'username': 'vitima', 'code': 'errado'},
+            HTTP_X_FORWARDED_FOR='203.0.113.12',
+        )
+        self.assertContains(blocked, 'Muitas tentativas', status_code=200)
+        other = self.client.post(
+            '/recuperar/',
+            {'username': 'vitima', 'code': 'errado'},
+            HTTP_X_FORWARDED_FOR='198.51.100.10',
+        )
+        self.assertNotContains(other, 'Muitas tentativas', status_code=200)
+
     def test_robots_blocks_all(self):
         response = self.client.get('/robots.txt')
         self.assertEqual(response.status_code, 200)
