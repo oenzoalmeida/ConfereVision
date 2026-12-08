@@ -2,7 +2,7 @@
 
 Sistema web de conferência visual de kits: o usuário cadastra um kit com as quantidades esperadas de cada item, envia uma foto ou um vídeo e a aplicação detecta os objetos presentes, compara com o esperado e aponta faltas e excedentes. O histórico é privado por usuário.
 
-A detecção é feita no servidor com o modelo **YOLOX-s (OpenCV Zoo)** em CPU, sem serviços de IA pagos. O projeto foi construído em Python com Django e PostgreSQL.
+A detecção é feita no servidor com o modelo **YOLOX-s (OpenCV Zoo)** em CPU. O projeto foi construído em Python com Django e PostgreSQL.
 
 ## Demonstração
 
@@ -148,7 +148,7 @@ Não foi feita avaliação representativa de acurácia ou de carga multiusuário
 
 ## Status
 
-Versão estável publicada em https://conferevision.vercel.app (função Python na Vercel, cold start de ~2s), com PostgreSQL persistente no Neon e HTTPS ativo. A fase anterior de hospedagem no Render foi encerrada em 2026-10.
+Versão estável publicada em https://conferevision.vercel.app (função Python na Vercel, cold start de ~2s), com PostgreSQL persistente no Neon e HTTPS ativo.
 
 ## Limitações conhecidas
 
