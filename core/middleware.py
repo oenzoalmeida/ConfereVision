@@ -37,6 +37,23 @@ class AdminLoginThrottleMiddleware:
         return self.get_response(request)
 
 
+class AdminAccessMiddleware:
+    """Somente superusuarios acessam /admin/. Anonimos e demais usuarios
+    autenticados sao redirecionados para a tela de entrada do sistema."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.path.startswith('/admin/') and not (
+            request.user.is_authenticated and request.user.is_superuser
+        ):
+            from django.contrib.auth.views import redirect_to_login
+
+            return redirect_to_login(request.get_full_path(), '/entrar/')
+        return self.get_response(request)
+
+
 class NoindexMiddleware:
     """Sistema interno: sinaliza a buscadores que nada deve ser indexado."""
 
