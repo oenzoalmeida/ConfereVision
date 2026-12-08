@@ -47,9 +47,7 @@ class AccessTests(TestCase):
     def test_anonymous_admin_redirects_to_signin(self):
         for url in ['/admin/', '/admin/login/', '/admin/auth/user/']:
             response = self.client.get(url)
-            self.assertRedirects(
-                response, f'/entrar/?next={url}', fetch_redirect_response=False
-            )
+            self.assertRedirects(response, f'/entrar/?next={url}', fetch_redirect_response=False)
 
     def test_cross_user_access(self):
         self.client.force_login(self.b)
