@@ -45,9 +45,7 @@ def limited(request, scope, identity='', limit=10):
     Auditoria v4 item 10: misturar o IP na chave impede bloqueio dirigido
     (quem erra a senha alheia limita só o próprio IP, não a vítima).
     """
-    key = hashlib.sha256(
-        (scope + ':' + identity + ':' + client_ip(request)).encode()
-    ).hexdigest()
+    key = hashlib.sha256((scope + ':' + identity + ':' + client_ip(request)).encode()).hexdigest()
     cutoff = timezone.now() - timedelta(minutes=15)
     Attempt.objects.filter(created__lt=cutoff).delete()
     if Attempt.objects.filter(key=key, created__gte=cutoff).count() >= limit:
