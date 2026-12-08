@@ -27,8 +27,27 @@ from .processing import process
 logger = logging.getLogger(__name__)
 
 
+def client_ip(request):
+    """IP do cliente via cabeçalho da plataforma (Render/Vercel definem X-Forwarded-For).
+
+    O primeiro valor é o IP de origem registrado pela plataforma; sem o cabeçalho,
+    cai no REMOTE_ADDR (desenvolvimento).
+    """
+    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if forwarded:
+        return forwarded.split(',')[0].strip()
+    return request.META.get('REMOTE_ADDR', 'unknown')
+
+
 def limited(request, scope, identity='', limit=10):
-    key = hashlib.sha256((scope + ':' + identity).encode()).hexdigest()
+    """Limitador por escopo+identidade+IP.
+
+    Auditoria v4 item 10: misturar o IP na chave impede bloqueio dirigido
+    (quem erra a senha alheia limita só o próprio IP, não a vítima).
+    """
+    key = hashlib.sha256(
+        (scope + ':' + identity + ':' + client_ip(request)).encode()
+    ).hexdigest()
     cutoff = timezone.now() - timedelta(minutes=15)
     Attempt.objects.filter(created__lt=cutoff).delete()
     if Attempt.objects.filter(key=key, created__gte=cutoff).count() >= limit:
@@ -43,7 +62,9 @@ def signin(request):
     form = AuthenticationForm(request, data=request.POST or None)
     if request.method == 'POST':
         identity = request.POST.get('username', '').strip().lower()
-        if limited(request, 'login', identity):
+        # Limite agregado por IP contra password spraying (v4 item 10):
+        # a mesma senha testada contra muitos usuários esgota o teto do IP.
+        if limited(request, 'login-ip', limit=50) or limited(request, 'login', identity):
             form.add_error(None, 'Muitas tentativas. Aguarde 15 minutos.')
         elif form.is_valid():
             login(request, form.get_user())
@@ -56,7 +77,9 @@ def signup(request):
         return redirect('dashboard')
     form = SignupForm(request.POST or None)
     if request.method == 'POST':
-        if limited(request, 'signup-global', limit=30):
+        # Teto por IP antes do global: um único atacante não consome
+        # a cota global de cadastros (v4 item 10).
+        if limited(request, 'signup-ip', limit=10) or limited(request, 'signup-global', limit=30):
             form.add_error(None, 'Cadastro temporariamente limitado. Tente mais tarde.')
         elif form.is_valid():
             user = form.save()
