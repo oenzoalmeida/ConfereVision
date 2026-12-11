@@ -6,6 +6,7 @@ class Profile(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     must_change_password = models.BooleanField(default=False)
     recovery_hash = models.CharField(max_length=128, blank=True)
+    recovery_expires_at = models.DateTimeField(blank=True, null=True)
 
 
 class Kit(models.Model):

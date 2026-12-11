@@ -1,7 +1,10 @@
-from django.contrib.auth.hashers import make_password
+from datetime import timedelta
+
+from django.contrib.auth.hashers import check_password, make_password
 from django.contrib.auth.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 
 from core.models import Inspection, Kit, Profile
 from vision import DEFAULT_KIT
@@ -95,7 +98,9 @@ class AccessTests(TestCase):
         user = User.objects.get(username='newuser')
         self.assertFalse(user.is_staff)
         self.assertFalse(user.is_superuser)
-        self.assertTrue(user.profile.recovery_hash)
+        self.assertTrue(check_password(response.context['code'], user.profile.recovery_hash))
+        self.assertEqual(user.profile.recovery_expires_at, response.context['expires_at'])
+        self.assertIn('no-store', response['Cache-Control'])
         self.assertEqual(Kit.objects.filter(owner=user).count(), 2)
 
     def test_password_change_gate(self):
@@ -139,7 +144,11 @@ class AccessTests(TestCase):
         self.assertContains(response, 'Imagem inválida')
 
     def test_recovery_rotates_code(self):
-        Profile.objects.create(user=self.a, recovery_hash=make_password('secret-recovery-code'))
+        Profile.objects.create(
+            user=self.a,
+            recovery_hash=make_password('secret-recovery-code'),
+            recovery_expires_at=timezone.now() + timedelta(days=1),
+        )
         response = self.client.post(
             '/recuperar/',
             {
@@ -150,6 +159,10 @@ class AccessTests(TestCase):
             },
         )
         self.assertContains(response, 'Guarde seu código')
+        self.assertIn('no-store', response['Cache-Control'])
+        profile = Profile.objects.get(user=self.a)
+        self.assertTrue(check_password(response.context['code'], profile.recovery_hash))
+        self.assertGreater(profile.recovery_expires_at, timezone.now() + timedelta(days=89))
         self.a.refresh_from_db()
         self.assertTrue(self.a.check_password('Replacement-password-2026'))
         response = self.client.post(

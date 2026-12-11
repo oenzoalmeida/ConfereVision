@@ -35,6 +35,7 @@ urlpatterns = [
     path('cadastro/', views.signup, name='signup'),
     path('sair/', LogoutView.as_view(), name='logout'),
     path('senha/', views.password_change, name='password_change'),
+    path('senha/codigo-de-recuperacao/', views.recovery_reissue, name='recovery_reissue'),
     path('recuperar/', views.recovery, name='recovery'),
     path('kits/', views.kits, name='kits'),
     path('kits/novo/', views.kit_edit, name='kit_new'),

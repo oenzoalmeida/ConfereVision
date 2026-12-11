@@ -24,6 +24,14 @@ class SignupForm(UserCreationForm):
         return email
 
 
+class RecoveryReissueForm(forms.Form):
+    password = forms.CharField(
+        label='Senha atual',
+        strip=False,
+        widget=forms.PasswordInput(attrs={'autocomplete': 'current-password'}),
+    )
+
+
 class KitForm(forms.ModelForm):
     class Meta:
         model = Kit

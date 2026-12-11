@@ -168,6 +168,19 @@ As senhas são armazenadas com hash, e as sessões ficam no banco. Os formulári
 
 A titularidade dos recursos é verificada no servidor, inclusive no acesso a imagens. Há limites de tentativas no login e na recuperação de senha, além de um limite de análises por usuário.
 
+Os códigos de recuperação são de uso único, ficam no banco apenas como hash e valem
+90 dias quando emitidos ou renovados. Em **Senha → Gerar novo código**, a pessoa
+autenticada confirma a senha atual para receber outro código. A reemissão invalida
+o código anterior. Se a senha estiver esquecida e o código tiver vencido, procure
+o administrador.
+
+Na atualização `0002_profile_recovery_expiry`, os códigos existentes ganham 30 dias
+de validade a partir da aplicação da migração, pois a emissão antiga não tinha data
+registrada. Nenhuma senha ou conta existente é alterada. Antes de publicar, avise quem
+usa códigos antigos e aplique a migração pelo processo autorizado; publique o backend
+novo em seguida, sem manter instâncias antigas emitindo códigos.
+
+
 Sem rastreamento, publicidade ou analytics.
 
 ## Referências e licenças

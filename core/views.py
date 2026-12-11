@@ -2,7 +2,6 @@ import csv
 import hashlib
 import io
 import logging
-import secrets
 import time
 from datetime import timedelta
 
@@ -10,19 +9,22 @@ from django.contrib import messages
 from django.contrib.auth import login, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, SetPasswordForm
-from django.contrib.auth.hashers import check_password, make_password
+from django.contrib.auth.hashers import check_password
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.views.decorators.http import require_GET, require_POST
+from django.utils.cache import add_never_cache_headers
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from vision import DEFAULT_KIT
 
-from .forms import InspectForm, KitForm, SignupForm
+from .forms import InspectForm, KitForm, RecoveryReissueForm, SignupForm
 from .models import Attempt, Inspection, Kit, Profile
 from .processing import process
+from .recovery_codes import RECOVERY_CODE_TTL_DAYS, new_recovery_code
 
 logger = logging.getLogger(__name__)
 
@@ -81,8 +83,8 @@ def signup(request):
             form.add_error(None, 'Cadastro temporariamente limitado. Tente mais tarde.')
         elif form.is_valid():
             user = form.save()
-            code = secrets.token_urlsafe(24)
-            Profile.objects.create(user=user, recovery_hash=make_password(code))
+            code, recovery_fields = new_recovery_code()
+            Profile.objects.create(user=user, **recovery_fields)
             Kit.objects.create(
                 owner=user,
                 name='Demonstração geométrica',
@@ -96,7 +98,7 @@ def signup(request):
                 composition={'Garrafa': 1, 'Caneca / xícara': 1},
             )
             login(request, user)
-            return render(request, 'registration/recovery_code.html', {'code': code})
+            return recovery_code_response(request, code, recovery_fields['recovery_expires_at'])
     return render(request, 'registration/signup.html', {'form': form})
 
 
@@ -109,7 +111,8 @@ def password_change(request):
         update_session_auth_hash(request, user)
         messages.success(request, 'Senha atualizada.')
         return redirect('dashboard')
-    return render(request, 'registration/password.html', {'form': form})
+    profile = Profile.objects.filter(user=request.user).first()
+    return render(request, 'registration/password.html', {'form': form, 'profile': profile})
 
 
 @login_required
@@ -264,6 +267,43 @@ def health(request):
         return JsonResponse({'status': 'unavailable'}, status=503)
 
 
+def recovery_code_response(request, code, expires_at):
+    response = render(
+        request, 'registration/recovery_code.html', {'code': code, 'expires_at': expires_at}
+    )
+    add_never_cache_headers(response)
+    return response
+
+
+@login_required
+@require_http_methods(['GET', 'POST'])
+def recovery_reissue(request):
+    form = RecoveryReissueForm(request.POST if request.method == 'POST' else None)
+    if request.method == 'POST':
+        if limited(request, 'recovery-reissue', str(request.user.pk), 5):
+            form.add_error(None, 'Muitas tentativas. Aguarde 15 minutos.')
+        elif form.is_valid():
+            with transaction.atomic():
+                user = (
+                    User.objects.select_for_update()
+                    .filter(pk=request.user.pk, is_active=True)
+                    .first()
+                )
+                if user is None or not user.check_password(form.cleaned_data['password']):
+                    form.add_error('password', 'Senha atual incorreta.')
+                else:
+                    code, recovery_fields = new_recovery_code()
+                    Profile.objects.update_or_create(user=user, defaults=recovery_fields)
+                    return recovery_code_response(
+                        request, code, recovery_fields['recovery_expires_at']
+                    )
+    return render(
+        request,
+        'registration/recovery_reissue.html',
+        {'form': form, 'ttl_days': RECOVERY_CODE_TTL_DAYS},
+    )
+
+
 def recovery(request):
     form = SetPasswordForm(User(), request.POST or None)
     error = None
@@ -272,22 +312,36 @@ def recovery(request):
         if limited(request, 'recovery', username.lower(), 5):
             error = 'Muitas tentativas. Aguarde 15 minutos.'
         else:
-            user = User.objects.filter(username=username, is_active=True).first()
-            profile = Profile.objects.filter(user=user).first() if user else None
-            valid = (
-                profile
-                and profile.recovery_hash
-                and check_password(request.POST.get('code', ''), profile.recovery_hash)
-            )
-            if not valid:
-                error = 'Usuário ou código de recuperação inválido.'
-            else:
-                form = SetPasswordForm(user, request.POST)
-                if form.is_valid():
-                    user = form.save()
-                    code = secrets.token_urlsafe(24)
-                    profile.recovery_hash = make_password(code)
-                    profile.must_change_password = False
-                    profile.save()
-                    return render(request, 'registration/recovery_code.html', {'code': code})
+            # Recuperação e reemissão bloqueiam a mesma conta antes de ler/escrever o perfil.
+            with transaction.atomic():
+                user = (
+                    User.objects.select_for_update()
+                    .filter(username=username, is_active=True)
+                    .first()
+                )
+                profile = Profile.objects.filter(user=user).first() if user else None
+                valid = (
+                    profile
+                    and profile.recovery_hash
+                    and profile.recovery_expires_at
+                    and profile.recovery_expires_at > timezone.now()
+                    and check_password(request.POST.get('code', ''), profile.recovery_hash)
+                )
+                if not valid:
+                    error = 'Usuário ou código de recuperação inválido.'
+                else:
+                    form = SetPasswordForm(user, request.POST)
+                    if form.is_valid():
+                        code, recovery_fields = new_recovery_code()
+                        updated = Profile.objects.filter(
+                            pk=profile.pk,
+                            recovery_hash=profile.recovery_hash,
+                            recovery_expires_at__gt=timezone.now(),
+                        ).update(must_change_password=False, **recovery_fields)
+                        if updated:
+                            form.save()
+                            return recovery_code_response(
+                                request, code, recovery_fields['recovery_expires_at']
+                            )
+                        error = 'Usuário ou código de recuperação inválido.'
     return render(request, 'registration/recovery.html', {'form': form, 'error': error})
