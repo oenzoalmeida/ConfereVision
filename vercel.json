@@ -12,5 +12,10 @@
       "source": "/(.*)",
       "destination": "/api/index.py"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "validation/cv61-pg18-seeded-dec11": false
+    }
+  }
 }
