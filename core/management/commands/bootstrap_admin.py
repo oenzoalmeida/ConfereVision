@@ -2,12 +2,12 @@ import os
 import secrets
 from pathlib import Path
 
-from django.contrib.auth.hashers import make_password
 from django.contrib.auth.models import User
 from django.contrib.auth.password_validation import validate_password
 from django.core.management.base import BaseCommand
 
 from core.models import Kit, Profile
+from core.recovery_codes import new_recovery_code
 from vision import DEFAULT_KIT
 
 
@@ -27,10 +27,8 @@ class Command(BaseCommand):
         user = User.objects.create_superuser(
             username, os.getenv('ADMIN_EMAIL', 'admin@conferevision.invalid'), password
         )
-        recovery = secrets.token_urlsafe(24)
-        Profile.objects.create(
-            user=user, must_change_password=True, recovery_hash=make_password(recovery)
-        )
+        recovery, recovery_fields = new_recovery_code()
+        Profile.objects.create(user=user, must_change_password=True, **recovery_fields)
         Kit.objects.create(
             owner=user, name='Demonstração geométrica', mode='geometric', composition=DEFAULT_KIT
         )
@@ -43,7 +41,7 @@ class Command(BaseCommand):
         if generated:
             path = Path('ACESSO_ADMIN.txt')
             path.write_text(
-                f'ConfereVision: acesso local\nUsuário: {username}\nIdentificador de e-mail: {user.email} (não é uma caixa postal)\nSenha inicial: {password}\nCódigo de recuperação: {recovery}\nTroca obrigatória no primeiro acesso.\n',
+                f"ConfereVision: acesso local\nUsuário: {username}\nIdentificador de e-mail: {user.email} (não é uma caixa postal)\nSenha inicial: {password}\nCódigo de recuperação: {recovery}\nVálido até: {recovery_fields['recovery_expires_at'].isoformat()}\nTroca obrigatória no primeiro acesso.\n",
                 encoding='utf-8',
             )
             path.chmod(0o600)

@@ -40,6 +40,8 @@ class InspectionAdmin(admin.ModelAdmin):
 @admin.register(Profile)
 class ProfileAdmin(admin.ModelAdmin):
     list_display = ['user', 'must_change_password']
+    exclude = ['recovery_hash']
+    readonly_fields = ['recovery_expires_at']
 
 
 class ProfileInline(admin.StackedInline):

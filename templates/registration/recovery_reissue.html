@@ -1,0 +1,16 @@
+{% extends 'base.html' %}
+{% block title %}Novo código de recuperação · ConfereVision{% endblock %}
+{% block content %}
+<section class="auth">
+  <h1>Gerar novo código de recuperação</h1>
+  <div class="card">
+    <p>Confirme sua senha atual para gerar um código válido por {{ ttl_days }} dias. O código anterior deixa de funcionar assim que o novo for gerado.</p>
+    <form method="post">
+      {% csrf_token %}
+      {{ form.as_p }}
+      <button>Gerar novo código</button>
+    </form>
+    <p><a href="{% url 'password_change' %}">Voltar para as configurações da senha</a></p>
+  </div>
+</section>
+{% endblock %}
