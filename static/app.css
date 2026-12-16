@@ -196,3 +196,12 @@ footer{color:var(--muted);border-top:1px solid var(--line)}
 .auth::before{content:"";inset:-40px -12px;transform:skewY(-12deg);background:linear-gradient(135deg,#35d0e825,#0a19245c 55%,#35d0e808);border-top:1px solid #35d0e84a;border-bottom:1px solid #35d0e830;-webkit-text-stroke:0}
 .auth .card{background-color:#112431aa;backdrop-filter:blur(18px);border-color:#35d0e84d;border-radius:22px}
 .auth h1{font-size:clamp(2rem,5vw,3.3rem)}
+
+/* Official brand art. The link remains the header navigation target. */
+.brand{min-width:0;flex:0 1 264px;border-radius:8px}
+.brand-logo{display:block;width:100%;height:auto;border-radius:8px}
+.brand:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.account{flex:0 1 auto;min-width:0}
+.account>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account>form{flex-shrink:0}
+@media(max-width:680px){.brand{flex-basis:214px}}
